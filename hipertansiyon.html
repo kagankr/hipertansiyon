@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hipertansiyon Tanı ve Tedavi Algoritması</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; }
+        .card { background-color: white; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); padding: 2rem; max-width: 900px; margin: 2rem auto; }
+        .btn { cursor: pointer; transition: all 0.2s; }
+        .btn:hover { transform: translateY(-1px); }
+        .hidden { display: none; }
+        .fade-in { animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .checkbox-group label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; }
+        
+        /* İlaç Listesi Stilleri */
+        .drug-item { transition: all 0.2s; border: 1px solid #e5e7eb; }
+        .drug-item:hover { background-color: #eff6ff; border-color: #3b82f6; }
+        
+        .drug-focused { border-color: #2563eb; ring: 2px solid #2563eb; background-color: #f0f9ff; }
+        
+        /* Dozu seçilmiş (Sepet veya Mevcut) */
+        .drug-added { background-color: #dcfce7 !important; border-color: #16a34a !important; } /* Yeşil */
+        .drug-current { background-color: #fef9c3 !important; border-color: #ca8a04 !important; } /* Sarı (Mevcut İlaçlar İçin) */
+        
+        /* Kontrendike İlaç */
+        .drug-disabled { background-color: #f3f4f6 !important; color: #9ca3af !important; border-color: #e5e7eb !important; pointer-events: none; opacity: 0.7; }
+
+        .dosage-btn { transition: all 0.2s; }
+        .dosage-selected { background-color: #2563eb !important; color: white !important; border-color: #2563eb !important; }
+        .dosage-current-selected { background-color: #d97706 !important; color: white !important; border-color: #d97706 !important; }
+        
+        .dosage-disabled { background-color: #e5e7eb !important; color: #9ca3af !important; cursor: not-allowed; border-color: #d1d5db !important; }
+    </style>
+</head>
+<body>
+
+    <div class="container mx-auto px-4 py-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-blue-800">Hipertansiyon Yönetim Algoritması</h1>
+            <p class="text-gray-600 mt-2">Güncel kılavuz eşik değerleri, farmakoloji ve tedavi yaklaşımları</p>
+        </header>
+
+        <!-- EKRAN 1: Ölçüm Girişi -->
+        <div id="screen-1" class="card fade-in">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">📝 Adım 1: Kan Basıncı Ölçümü</h2>
+            
+            <div class="mb-4">
+                <label class="block text-gray-700 font-bold mb-2">Ölçüm Yeri:</label>
+                <select id="measureType" class="w-full p-2 border rounded bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="poliklinik">Poliklinik Ölçümü</option>
+                    <option value="ev">Evde Kan Basıncı Ölçümü</option>
+                    <option value="akbo_24">AKBÖ (24 Saatlik Ortalama)</option>
+                    <option value="akbo_gunduz">AKBÖ (Gündüz Ortalaması)</option>
+                    <option value="akbo_gece">AKBÖ (Gece Ortalaması)</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div>
+                    <label class="block text-gray-700 mb-2">Sistolik (Büyük):</label>
+                    <input type="number" id="sysInput" class="w-full p-2 border rounded" placeholder="örn: 145">
+                </div>
+                <div>
+                    <label class="block text-gray-700 mb-2">Diyastolik (Küçük):</label>
+                    <input type="number" id="diaInput" class="w-full p-2 border rounded" placeholder="örn: 95">
+                </div>
+            </div>
+
+            <button onclick="window.evaluateStep1()" class="btn w-full bg-blue-600 text-white font-bold py-3 rounded hover:bg-blue-700">Değerlendir ➡️</button>
+        </div>
+
+        <!-- EKRAN: ACİL DURUM KONTROLÜ -->
+        <div id="screen-emergency-check" class="card hidden fade-in border-l-8 border-red-600">
+            <h2 class="text-2xl font-bold text-red-700 mb-4">🚨 Kritik Kan Basıncı Yüksekliği</h2>
+            <p class="text-lg mb-4">Kan Basıncı <strong>≥ 180/110 mmHg</strong> tespit edildi.</p>
+            
+            <div class="bg-red-50 p-4 rounded mb-6">
+                <p class="font-bold text-red-900 mb-2">Akut veya ilerleyici hedef organ hasarı var mı?</p>
+                <ul class="list-disc list-inside text-sm text-red-800">
+                    <li>Şiddetli göğüs ağrısı (Akut Koroner Sendrom, Diseksiyon)</li>
+                    <li>Nefes darlığı (Pulmoner Ödem)</li>
+                    <li>Bilinç değişikliği, nörolojik bulgu (Ensefalopati)</li>
+                    <li>Akut böbrek yetmezliği bulguları</li>
+                    <li>Gebelerde nöbet/baş ağrısı (Eklampsi)</li>
+                </ul>
+            </div>
+
+            <div class="flex gap-4">
+                <button onclick="window.handleEmergency(true)" class="btn flex-1 bg-red-600 text-white font-bold py-3 rounded shadow-lg animate-pulse">EVET, Organ Hasarı Var (ACİL)</button>
+                <button onclick="window.handleEmergency(false)" class="btn flex-1 bg-orange-500 text-white font-bold py-3 rounded shadow-lg">HAYIR, Organ Hasarı Yok</button>
+            </div>
+        </div>
+
+        <!-- EKRAN: HİPERTANSİF ACİL PROTOKOLÜ -->
+        <div id="screen-emergency-protocol" class="card hidden fade-in">
+            <h2 class="text-xl font-bold text-red-800 mb-4">🚑 Hipertansif Acil Durum Yönetimi (İV Tedavi)</h2>
+            <p class="mb-4">Lütfen klinik tabloyu seçiniz:</p>
+            <select id="emergencyType" onchange="window.showEmergencyDetails()" class="w-full p-3 border rounded bg-white text-lg mb-6 shadow-sm">
+                <option value="">-- Durum Seçiniz --</option>
+                <option value="renal">1. Akut Böbrek Yetmezliği + Malign HT</option>
+                <option value="enceph">2. Hipertansif Ensefalopati</option>
+                <option value="eclampsia">3. Eklampsi / Ağır Preeklampsi (HELLP)</option>
+                <option value="acs">4. Akut Koroner Olay</option>
+                <option value="pulmonary">5. Akut Kardiyojenik Pulmoner Ödem</option>
+                <option value="aortic">6. Akut Aort Diseksiyonu</option>
+            </select>
+            <div id="emergency-detail-box" class="hidden bg-gray-50 border p-4 rounded"></div>
+             <button onclick="window.resetApp()" class="btn w-full mt-6 bg-gray-600 text-white font-bold py-2 rounded">Başa Dön 🔄</button>
+        </div>
+
+        <!-- EKRAN: HİPERTANSİF İVEDİLİKLİ DURUM -->
+        <div id="screen-urgency-result" class="card hidden fade-in">
+            <h2 class="text-xl font-bold text-orange-800 mb-4">🔸 Hipertansif İvedilikli Durum (Urgency)</h2>
+            <div class="bg-orange-50 p-6 rounded border border-orange-200">
+                <p class="font-bold text-lg mb-4">Klinik Yönetim:</p>
+                <ul class="list-disc list-inside space-y-2 mb-4 text-gray-800">
+                    <li><strong>Yatış:</strong> Hastaneye yatırılmalarına gerek yoktur.</li>
+                    <li><strong>Hedef:</strong> Kan basıncının 24-48 saat içinde düşürülmesi hedeflenmelidir.</li>
+                    <li><strong>Tedavi:</strong> Oral tedavi (mevcut ilacın düzenlenmesi veya yeni ilaç).</li>
+                </ul>
+                <div class="bg-white p-4 rounded border border-orange-300">
+                    <p class="font-bold text-blue-800">💊 İlaç Tercihi:</p>
+                    <p>Yeni ilaç eklenecekse <strong>Dihidropiridin türevi Kalsiyum Kanal Blokerleri</strong> (örn. Amlodipin) tercih edilir.</p>
+                </div>
+            </div>
+            <button onclick="window.resetApp()" class="btn w-full mt-6 bg-gray-600 text-white font-bold py-2 rounded">Başa Dön 🔄</button>
+        </div>
+
+        <!-- EKRAN 2: Standart Tanı Değerlendirmesi -->
+        <div id="screen-2" class="card hidden fade-in">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">🔍 Sonuç Değerlendirmesi</h2>
+            <div id="diagnosis-result" class="p-4 rounded mb-6 text-lg"></div>
+            <div id="action-buttons-2" class="hidden">
+                 <p class="mb-3 font-semibold text-gray-700">Tanı doğrulandı mı veya hasta zaten Hipertansiyon hastası mı?</p>
+                 <div class="flex gap-4">
+                     <button onclick="window.goToHistoryCheck(true)" class="btn flex-1 bg-green-600 text-white font-bold py-2 rounded">Evet, Tanı Koyduk / Eski Hasta</button>
+                     <button onclick="window.resetApp()" class="btn flex-1 bg-gray-500 text-white font-bold py-2 rounded">Hayır, Takibe Al</button>
+                 </div>
+            </div>
+        </div>
+
+        <!-- EKRAN 3: Yeni Tanı vs Eski Hasta -->
+        <div id="screen-3" class="card hidden fade-in">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">👤 Hasta Durumu</h2>
+            <p class="mb-4 text-gray-700">Hasta durumu hangisine uyuyor?</p>
+            <button onclick="window.handlePatientType('new')" class="btn w-full bg-blue-100 text-blue-800 font-bold py-3 rounded mb-3 hover:bg-blue-200 border border-blue-300 text-left px-4">🆕 Yeni Tanı (Şimdi teşhis konuldu)</button>
+            <button onclick="window.handlePatientType('old')" class="btn w-full bg-orange-100 text-orange-800 font-bold py-3 rounded hover:bg-orange-200 border border-orange-300 text-left px-4">👴 Bilinen Hipertansiyon Hastası (İlaç kullanıyor veya takipli)</button>
+        </div>
+
+        <!-- EKRAN 4: Sekonder Nedenler -->
+        <div id="screen-4" class="card hidden fade-in">
+            <h2 class="text-xl font-bold text-red-700 mb-4">⚠️ Sekonder Neden Sorgusu</h2>
+            
+            <!-- OTOMATİK UYARI ALANI -->
+            <div id="stage2-pa-warning" class="hidden bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-4">
+                <p class="font-bold">⚠️ Dikkat: Yeni Tanı ve Evre 2 Hipertansiyon</p>
+                <p>Bu hastalarda mutlaka <strong>Primer Hiperaldosteronizm</strong> (Aldosteron/PRA oranı) araştırması önerilmektedir.</p>
+            </div>
+
+            <div class="mb-4">
+                <p class="font-bold text-gray-700 mb-2">Aşağıdaki şüphelerden biri var mı?</p>
+                <ul class="list-disc list-inside text-sm text-gray-600 mb-3 bg-gray-50 p-3 rounded space-y-1">
+                    <li class="font-semibold text-blue-800">Evre 2 Hipertansiyon mu?</li>
+                    <li>30 yaş öncesi veya 60 yaş sonrası ani başlangıç</li>
+                    <li>Dirençli HT varlığı</li>
+                    <li>Ailede böbrek hastalığı</li>
+                    <li>İlaç kullanımı (NSAİİ, steroid, oral kontraseptif vb.)</li>
+                    <li class="font-semibold text-blue-800">Kas güçsüzlüğü var mı?</li>
+                    <li>Horlama, uyku apnesi</li>
+                    <li class="font-semibold text-blue-800">Terleme atakları, çarpıntı, baş ağrısı?</li>
+                    <li>Hipokalemi, kreatinin yüksekliği</li>
+                </ul>
+                <div class="flex gap-4">
+                    <button onclick="window.setSecondaryHT(true)" class="btn flex-1 bg-red-100 text-red-800 py-2 rounded border border-red-300">Evet, Şüphe Var</button>
+                    <button onclick="window.setSecondaryHT(false)" class="btn flex-1 bg-green-100 text-green-800 py-2 rounded border border-green-300">Hayır, Primer HT</button>
+                </div>
+            </div>
+            
+            <div id="secondary-details" class="hidden mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded">
+                <div class="font-bold text-yellow-900 mb-2">🔍 Olası Nedenler ve Tetkikler:</div>
+                <ul class="text-sm space-y-2 text-gray-800">
+                    <li><strong class="text-blue-900">Renovasküler hastalık:</strong> Renal arter doppler, BT/MR Anjiyo</li>
+                    <li><strong class="text-blue-900">Renal parankimal hastalık:</strong> USG, TİT, Spot idrar protein/kreatinin oranı</li>
+                    <li><strong class="text-blue-900">Primer hiperaldosteronizm:</strong> Aldosteron / PRA oranı</li>
+                    <li><strong class="text-blue-900">Cushing Sendromu:</strong> DST (Deksametazon supresyon), 24 saatlik idrar kortizolü</li>
+                    <li><strong class="text-blue-900">FEO (Feokromositoma):</strong> Plazma veya 24 saatlik metanefrinler</li>
+                    <li><strong class="text-blue-900">Hipotiroidi / Hipertiroidi:</strong> TSH</li>
+                    <li><strong class="text-blue-900">Hiperparatiroidi:</strong> PTH, kalsiyum, fosfor</li>
+                    <li><strong class="text-blue-900">OSAS:</strong> Polisomnografi</li>
+                    <li><strong class="text-blue-900">Aort koarktasyonu:</strong> EKO (Ekokardiyografi)</li>
+                </ul>
+                <button onclick="window.proceedToTreatment()" class="btn w-full bg-blue-600 text-white mt-4 py-2 rounded">Tedavi Planına Geç ➡️</button>
+            </div>
+        </div>
+
+        <!-- EKRAN 5: Klinik Durum ve İlaç Sorgusu -->
+        <div id="screen-5" class="card hidden fade-in">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">🏥 Tedavi Seçimi İçin Klinik Durum</h2>
+            
+            <!-- EVRE GÖSTERİMİ -->
+            <div id="stage-display-banner" class="mb-6 p-4 rounded-lg text-center font-bold text-lg shadow-sm border"></div>
+
+            <!-- YENİ BÖLÜM: MEVCUT KULLANILAN İLAÇLAR (Sadece Eski Hastalarda Görünür) -->
+            <div id="current-meds-container" class="mb-8 border-b-2 border-dashed border-gray-300 pb-6 hidden bg-yellow-50 p-4 rounded-lg border border-yellow-200">
+                <h3 class="font-bold text-yellow-800 mb-2 flex items-center text-lg">
+                    💊 Mevcut Kullandığı İlaçlar
+                </h3>
+                <p class="text-sm text-yellow-700 mb-4">Lütfen hastanın halihazırda kullandığı ilaçları işaretleyiniz.</p>
+                
+                <!-- Mevcut İlaç Filtre -->
+                <div class="mb-4">
+                    <label class="block text-yellow-800 text-sm font-bold mb-1">Grup Filtrele:</label>
+                    <select id="currentDrugCategoryFilter" onchange="window.filterCurrentDrugs()" class="w-full p-2 border rounded bg-white text-sm">
+                        <option value="all">Tümü</option>
+                        <option value="ace">ACE İnhibitörleri</option>
+                        <option value="arb">ARB</option>
+                        <option value="beta">Beta Blokerler</option>
+                        <option value="ccb">KKB</option>
+                        <option value="diuretic">Diüretikler</option>
+                        <option value="combo">Kombinasyon (Fixed)</option>
+                        <option value="alpha">Alfa Blokerler</option>
+                        <option value="mra">MRA (Aldesteron Ant.)</option>
+                        <option value="central">Santral Etkili</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div id="current-drug-list" class="space-y-2 max-h-60 overflow-y-auto pr-2 bg-white rounded border p-2"></div>
+                    <div id="current-drug-detail-panel" class="bg-white border border-yellow-300 rounded p-4 h-full hidden shadow-sm">
+                        <h4 id="current-detail-drug-name" class="font-bold text-lg text-yellow-900 mb-1"></h4>
+                        <p id="current-detail-brand" class="text-sm text-gray-600 italic mb-3"></p>
+                        <div class="border-t border-yellow-200 pt-3">
+                            <h5 class="font-bold text-yellow-800 mb-2 text-sm">Kullandığı Doz:</h5>
+                            <div id="current-detail-dosages" class="flex flex-wrap gap-2"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Seçili Olanlar -->
+                <div id="current-meds-summary" class="mt-4 hidden">
+                    <p class="text-xs font-bold text-yellow-800">Seçilen Mevcut İlaçlar:</p>
+                    <div id="current-meds-tags" class="flex flex-wrap gap-2 mt-1"></div>
+                </div>
+            </div>
+
+            <!-- Risk Faktörleri -->
+            <div id="risk-factors-section" class="mb-6">
+                <h3 class="font-bold text-blue-700 border-b mb-2">Eşlik Eden Hastalıklar (Tedavi Kararı İçin)</h3>
+                <div class="bg-blue-50 p-2 mb-3 text-sm text-blue-800 rounded">
+                    Lütfen hastada bulunan durumları işaretleyiniz.
+                </div>
+                <div class="checkbox-group grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <label><input type="checkbox" id="risk_dm" onchange="window.updateTreatmentLogic()"> Diabetes Mellitus (DM)</label>
+                    <label><input type="checkbox" id="risk_kbh" onchange="window.updateTreatmentLogic()"> Kronik Böbrek Hastalığı (KBH)</label>
+                    <label><input type="checkbox" id="risk_kah" onchange="window.updateTreatmentLogic()"> Koroner Arter Hastalığı (KAH)</label>
+                    <label><input type="checkbox" id="risk_ky" onchange="window.updateTreatmentLogic()"> Kalp Yetersizliği (KY)</label>
+                    <label><input type="checkbox" id="risk_inme" onchange="window.updateTreatmentLogic()"> İnme Öyküsü</label>
+                    <label><input type="checkbox" id="risk_score" onchange="window.updateTreatmentLogic()"> SCORE2 Risk >%15-20</label>
+                </div>
+            </div>
+
+            <!-- Kontrendikasyonlar -->
+            <div class="mb-6">
+                <h3 class="font-bold text-orange-700 border-b mb-2">İlaç Kontrendikasyonları</h3>
+                <div class="checkbox-group grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <label><input type="checkbox" id="cont_asthma" onchange="window.filterDrugs()"> Astım / KOAH</label>
+                    <label><input type="checkbox" id="cont_gout" onchange="window.filterDrugs()"> Gut Hastalığı</label>
+                    <label><input type="checkbox" id="cont_avblock" onchange="window.filterDrugs()"> AV Blok</label>
+                    <label><input type="checkbox" id="cont_pregnancy" onchange="window.filterDrugs()"> Gebelik / Planı</label>
+                    <label><input type="checkbox" id="cont_hypokalemia" onchange="window.filterDrugs()"> Hipokalemi</label>
+                    <label><input type="checkbox" id="cont_hyperkalemia" onchange="window.filterDrugs()"> Hiperkalemi</label>
+                    <label><input type="checkbox" id="cont_edema" onchange="window.filterDrugs()"> Ayak Bileği Ödemi</label>
+                </div>
+            </div>
+
+            <!-- YENİ İLAÇ SEÇİMİ -->
+            <div id="drug-selection-container" class="mb-8 border-t-2 border-dashed pt-4 hidden">
+                <h3 id="drug-selection-title" class="font-bold text-teal-700 mb-3 flex items-center text-lg">
+                    💊 Yeni Tedavi İçin İlaç Seçimi
+                </h3>
+                <p id="drug-selection-desc" class="text-sm text-gray-600 mb-4"></p>
+                <div class="bg-teal-50 text-teal-800 text-xs p-2 mb-4 rounded border border-teal-200">
+                    💡 <strong>İpucu:</strong> Birden fazla ilaç seçebilirsiniz (Kombinasyon). Yukarıda "Mevcut İlaç" olarak seçtiğiniz dozlar burada kilitli olacaktır. Kontrendikasyonu olan ilaçlar seçilemez.
+                </div>
+                
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">İlaç Grubu Filtrele:</label>
+                    <select id="drugCategoryFilter" onchange="window.filterDrugs()" class="w-full p-2 border rounded bg-white text-sm">
+                        <option value="all">Tümü</option>
+                        <option value="ace">ACE İnhibitörleri</option>
+                        <option value="arb">ARB</option>
+                        <option value="beta">Beta Blokerler</option>
+                        <option value="ccb">Kalsiyum Kanal Blokerleri</option>
+                        <option value="diuretic">Diüretikler</option>
+                        <option value="combo">Kombinasyon (Fixed)</option>
+                        <option value="alpha">Alfa Blokerler</option>
+                        <option value="mra">MRA (Aldesteron Ant.)</option>
+                        <option value="central">Santral Etkili</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div id="drug-list" class="space-y-2 max-h-80 overflow-y-auto pr-2"></div>
+                    <div id="drug-detail-panel" class="bg-gray-50 border border-gray-200 rounded p-4 h-full hidden">
+                        <h4 id="detail-drug-name" class="font-bold text-lg text-blue-900 mb-1"></h4>
+                        <p id="detail-brand" class="text-sm text-gray-600 italic mb-3"></p>
+                        
+                        <div class="text-xs space-y-2 mb-4">
+                            <div class="bg-white p-2 rounded border"><span class="font-bold text-gray-700">🧪 Biyoyararlanım:</span> <span id="detail-bio" class="block text-gray-600"></span></div>
+                            <div class="bg-white p-2 rounded border"><span class="font-bold text-gray-700">⏳ Yarı Ömür:</span> <span id="detail-halflife" class="block text-gray-600"></span></div>
+                            <div class="bg-red-50 p-2 rounded border border-red-100"><span class="font-bold text-red-700">⚠️ Böbrek (GFR) Ayarı:</span> <span id="detail-gfr" class="block text-red-600"></span></div>
+                        </div>
+
+                        <div class="border-t pt-3">
+                            <h5 class="font-bold text-gray-800 mb-2 text-sm">Yeni Doz Seçimi:</h5>
+                            <div id="detail-dosages" class="flex flex-wrap gap-2"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CANLI SEPET -->
+            <div id="live-drug-summary" class="mb-6 p-4 bg-teal-50 border border-teal-200 rounded hidden">
+                <h4 class="font-bold text-teal-800 mb-2 text-sm">📋 Yeni Reçete Sepeti:</h4>
+                <div id="live-drug-list" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <button onclick="window.calculateTreatment()" class="btn w-full bg-blue-600 text-white font-bold py-3 rounded shadow-lg hover:bg-blue-700">Tedavi Planını Oluştur ✅</button>
+        </div>
+
+        <!-- EKRAN 6: Tedavi Sonucu -->
+        <div id="screen-6" class="card hidden fade-in">
+            <h2 class="text-2xl font-bold text-green-700 mb-4">💊 Tedavi Önerisi</h2>
+            <div class="bg-blue-50 p-4 rounded border border-blue-200 mb-4">
+                <p class="font-bold text-blue-900">🎯 Tedavi Hedefi:</p>
+                <p class="text-lg">Sistolik: 120–130 mmHg <br> Diyastolik: 70–80 mmHg</p>
+            </div>
+            
+            <div id="contraindication-warning-box" class="hidden mb-6 bg-red-50 border-l-4 border-red-500 p-4">
+                <h3 class="font-bold text-red-800 mb-2">⚠️ DİKKAT: İlaç-Hasta Uyumu Sorunu</h3>
+                <div id="contraindication-warning-list" class="space-y-1 text-sm text-red-700"></div>
+            </div>
+
+            <div id="final-drug-display" class="hidden mb-6 space-y-6">
+                <!-- Eski İlaçlar -->
+                <div id="final-previous-meds" class="hidden">
+                    <h3 class="font-bold text-yellow-800 border-b border-yellow-200 pb-2 mb-3">🔄 Devam Eden / Mevcut İlaçlar:</h3>
+                    <div id="final-previous-list" class="space-y-2"></div>
+                </div>
+
+                <!-- Yeni Reçete -->
+                <div>
+                    <h3 class="font-bold text-teal-800 border-b border-teal-200 pb-2 mb-3">📋 Yeni Reçete (Seçilenler):</h3>
+                    <div id="final-drug-list" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <div id="treatment-plan" class="mb-6 space-y-4"></div>
+            <button onclick="window.resetApp()" class="btn w-full bg-gray-600 text-white font-bold py-2 rounded hover:bg-gray-700">Başa Dön 🔄</button>
+        </div>
+
+        <!-- EKRAN 7: Dirençli Hipertansiyon -->
+        <div id="screen-resistant" class="card hidden fade-in">
+            <h2 class="text-xl font-bold text-purple-800 mb-4">🔍 Dirençli Hipertansiyon Değerlendirmesi</h2>
+            <p class="mb-4 text-gray-700">Hasta halihazırda biri diüretik olmak üzere 3 farklı antihipertansif ilacı maksimal dozda kullanıyor mu?</p>
+            <div class="flex flex-col gap-3 mb-4">
+                <button onclick="window.evaluateResistant(true)" class="btn w-full bg-purple-100 text-purple-800 py-4 px-4 rounded font-bold border border-purple-300 text-left h-auto block">
+                    ✅ Evet, Dirençli
+                    <br>
+                    <span class="text-xs font-normal text-purple-700 mt-1 block">(Tiyazid/tiyazid benzeri diüretik, RAAS blokeri ve KKB kullanmasına rağmen)</span>
+                    <span class="text-xs font-normal text-purple-600 mt-1 block italic">("Poliklinik KB değerinin <140/90 mmHg’ye düşürülememesi DİRENÇLİ HİPERTANSİYON olarak tanımlanmaktadır")</span>
+                </button>
+                <button onclick="window.evaluateResistant(false)" class="btn w-full bg-gray-100 text-gray-800 py-3 rounded font-bold border border-gray-300">Hayır (Normal Tedavi Algoritmasına Git)</button>
+            </div>
+            <div id="resistant-result" class="hidden mt-4"></div>
+        </div>
+
+    </div>
+
+    <script>
+        (function() {
+            var appState = {
+                sys: 0, dia: 0, type: '', patientType: 'new',
+                isHighNormal: false, isStage1: false, isStage2: false, isEmergencyRange: false,
+                stageString: '',
+                selectedDrugs: {}, // Yeni reçete
+                currentMeds: {},   // Eski ilaçlar
+                focusedDrug: null,
+                focusedCurrentDrug: null
+            };
+
+            var drugDatabase = [
+                // ACE
+                { id: 'captopril', category: 'ace', molecule: 'Kaptopril', brand: 'Kapril', bio: '%60-75', halflife: '< 2h', gfr: 'GFR < 50 ise azalt', dosages: ['25 mg', '50 mg'] },
+                { id: 'fosinopril', category: 'ace', molecule: 'Fosinopril', brand: 'Monopril', bio: '%36', halflife: '11.5h', gfr: 'GFR >10 ise gerekmez', dosages: ['10 mg', '20 mg'] },
+                { id: 'trandolapril', category: 'ace', molecule: 'Trandolapril', brand: 'Gopten', bio: '%40-60', halflife: '16-24h', gfr: 'GFR < 30 ise azalt', dosages: ['0.5 mg', '2 mg', '4 mg'] },
+                { id: 'ramipril', category: 'ace', molecule: 'Ramipril', brand: 'Delix', bio: '%28-35', halflife: '13-17h', gfr: 'GFR < 40 ise azalt', dosages: ['2.5 mg', '5 mg', '10 mg'] },
+                { id: 'perindopril', category: 'ace', molecule: 'Perindopril', brand: 'Coversyl', bio: '%65-70', halflife: '30-120h', gfr: 'GFR < 60 ise ayarla', dosages: ['5 mg', '10 mg'] },
+                { id: 'lisinopril', category: 'ace', molecule: 'Lisinopril', brand: 'Zestril', bio: '%25', halflife: '12h', gfr: 'GFR < 30 ise azalt', dosages: ['5 mg', '10 mg', '20 mg'] },
+                { id: 'benazepril', category: 'ace', molecule: 'Benazepril', brand: 'Cibacen', bio: '%37', halflife: '10-11h', gfr: 'GFR < 30 ise azalt', dosages: ['10 mg', '20 mg'] },
+                
+                // Beta
+                { id: 'metoprolol', category: 'beta', molecule: 'Metoprolol', brand: 'Saneloc, Beloc', bio: '%40-50', halflife: '3-7h', gfr: 'Gerekmez', dosages: ['25 mg', '50 mg', '100 mg'] },
+                { id: 'atenolol', category: 'beta', molecule: 'Atenolol', brand: 'Tensinor', bio: '%50', halflife: '6-7h', gfr: 'GFR < 35 ise azalt', dosages: ['50 mg', '100 mg'] },
+                { id: 'bisoprolol', category: 'beta', molecule: 'Bisoprolol', brand: 'Concor', bio: '%80', halflife: '9-12h', gfr: 'GFR < 20 ise azalt', dosages: ['2.5 mg', '5 mg', '10 mg'] },
+                { id: 'nebivolol', category: 'beta', molecule: 'Nebivolol', brand: 'Nexivol', bio: 'Değişken', halflife: '10-30h', gfr: 'GFR < 30 ise 2.5mg', dosages: ['2.5 mg', '5 mg'] },
+                { id: 'carvedilol', category: 'beta', molecule: 'Karvedilol', brand: 'Arlec', bio: '%25-35', halflife: '7-10h', gfr: 'Gerekmez', dosages: ['6.25 mg', '12.5 mg', '25 mg'] },
+                
+                // ARB
+                { id: 'valsartan', category: 'arb', molecule: 'Valsartan', brand: 'Valcor', bio: '%25', halflife: '6h', gfr: 'Gerekmez', dosages: ['80 mg', '160 mg', '320 mg'] },
+                { id: 'telmisartan', category: 'arb', molecule: 'Telmisartan', brand: 'Micardis', bio: '%42-58', halflife: '24h', gfr: 'Gerekmez', dosages: ['40 mg', '80 mg'] },
+                { id: 'olmesartan', category: 'arb', molecule: 'Olmesartan', brand: 'Hipersar', bio: '%26', halflife: '13h', gfr: 'Gerekmez', dosages: ['20 mg', '40 mg'] },
+                { id: 'losartan', category: 'arb', molecule: 'Losartan', brand: 'Cozaar', bio: '%33', halflife: '2h', gfr: 'Gerekmez', dosages: ['50 mg', '100 mg'] },
+                { id: 'irbesartan', category: 'arb', molecule: 'Irbesartan', brand: 'Irda', bio: '%60-80', halflife: '11-15h', gfr: 'Gerekmez', dosages: ['150 mg', '300 mg'] },
+                { id: 'candesartan', category: 'arb', molecule: 'Kandesartan', brand: 'Ayra, Atacand', bio: '%15', halflife: '9h', gfr: 'Gerekmez', dosages: ['8 mg', '16 mg', '32 mg'] },
+                
+                // CCB
+                { id: 'amlodipine', category: 'ccb', molecule: 'Amlodipin', brand: 'Norvasc', bio: '%64-90', halflife: '30-50h', gfr: 'Gerekmez', dosages: ['5 mg', '10 mg'] },
+                
+                // Diuretic
+                { id: 'furosemide', category: 'diuretic', molecule: 'Furosemid', brand: 'Lasix', bio: '%50', halflife: '2h', gfr: 'Böbrek yetmezliğinde yüksek', dosages: ['40 mg'] },
+                { id: 'torsemide', category: 'diuretic', molecule: 'Torasemid', brand: 'Sutril', bio: '%80', halflife: '3.5h', gfr: 'Gerekmez', dosages: ['5 mg', '10 mg', '20 mg'] },
+
+                // YENİ EKLENENLER: Alfa Bloker
+                { id: 'doxazosin', category: 'alpha', molecule: 'Doksazosin', brand: 'Cardura XL', bio: '%65', halflife: '22h', gfr: 'Gerekmez', dosages: ['4 mg', '8 mg'] },
+
+                // YENİ EKLENENLER: MRA (Potasyum Tutucu)
+                { id: 'spironolactone', category: 'mra', molecule: 'Spironolakton', brand: 'Aldactone', bio: '%90 (tok)', halflife: '1.4h (metabolit 15h)', gfr: 'Ciddi yetmezlikte kaçın', dosages: ['25 mg', '100 mg'] },
+
+                // YENİ EKLENENLER: Santral Etkili
+                { id: 'rilmenidine', category: 'central', molecule: 'Rilmenidin', brand: 'Hyperium', bio: '%100', halflife: '8h', gfr: 'Ciddi yetmezlikte azalt', dosages: ['1 mg'] },
+
+                // YENİ EKLENENLER: Kombinasyonlar (Fixed Dose)
+                { id: 'tarka', category: 'combo', molecule: 'Verapamil + Trandolapril', brand: 'Tarka', bio: '-', halflife: '-', gfr: 'KKB/ACE kuralları', dosages: ['180/2 mg', '240/2 mg', '240/4 mg'] },
+                { id: 'coveram', category: 'combo', molecule: 'Perindopril + Amlodipin', brand: 'Coveram', bio: '-', halflife: '-', gfr: 'ACE dozuna dikkat', dosages: ['5/5 mg', '5/10 mg', '10/5 mg', '10/10 mg'] },
+                { id: 'cibadrex', category: 'combo', molecule: 'Benazepril + HCTZ', brand: 'Cibadrex', bio: '-', halflife: '-', gfr: 'Tiyazid GFR<30 etkisiz', dosages: ['10/12.5 mg', '20/25 mg'] },
+                { id: 'sinoretik', category: 'combo', molecule: 'Lisinopril + HCTZ', brand: 'Sinoretik', bio: '-', halflife: '-', gfr: 'Tiyazid GFR<30 etkisiz', dosages: ['20/12.5 mg', '20/25 mg (Fort)'] },
+                { id: 'coversylplus', category: 'combo', molecule: 'Perindopril + Indapamid', brand: 'Coversyl Plus', bio: '-', halflife: '-', gfr: 'Indapamid GFR<30 dikkat', dosages: ['5/1.25 mg', '10/2.5 mg'] },
+                { id: 'delixplus', category: 'combo', molecule: 'Ramipril + HCTZ', brand: 'Delix Plus', bio: '-', halflife: '-', gfr: 'Tiyazid GFR<30 etkisiz', dosages: ['2.5/12.5 mg', '5/25 mg'] }
+            ];
+
+            function showScreen(screenId) {
+                document.querySelectorAll('.card').forEach(el => el.classList.add('hidden'));
+                var el = document.getElementById(screenId);
+                if(el) el.classList.remove('hidden');
+            }
+
+            // --- YARDIMCI FONKSİYONLAR ---
+            
+            // 1. MEVCUT İLAÇLARI LİSTELE
+            window.filterCurrentDrugs = function() {
+                var category = document.getElementById('currentDrugCategoryFilter').value;
+                var container = document.getElementById('current-drug-list');
+                container.innerHTML = '';
+                
+                var filtered = (category === 'all') ? drugDatabase : drugDatabase.filter(d => d.category === category);
+
+                filtered.forEach(function(drug) {
+                    var div = document.createElement('div');
+                    var isAdded = appState.currentMeds[drug.id] !== undefined;
+                    var baseClass = 'drug-item p-2 rounded cursor-pointer border hover:bg-yellow-50';
+                    if (isAdded) baseClass += ' drug-current'; 
+                    
+                    div.className = baseClass;
+                    div.onclick = function() { selectCurrentDrug(drug); };
+                    
+                    div.innerHTML = `<div class="flex justify-between items-center"><span class="font-bold text-sm text-gray-800">${isAdded?'✅ ':''}${drug.molecule}</span></div><div class="text-xs text-gray-500">${drug.brand}</div>`;
+                    container.appendChild(div);
+                });
+            };
+
+            function selectCurrentDrug(drug) {
+                appState.focusedCurrentDrug = drug;
+                window.filterCurrentDrugs(); 
+
+                document.getElementById('current-drug-detail-panel').classList.remove('hidden');
+                document.getElementById('current-detail-drug-name').textContent = drug.molecule;
+                document.getElementById('current-detail-brand').textContent = drug.brand;
+
+                var dosagesDiv = document.getElementById('current-detail-dosages');
+                dosagesDiv.innerHTML = '';
+                
+                var currentSelection = appState.currentMeds[drug.id];
+                var currentDosage = currentSelection ? currentSelection.dosage : null;
+
+                drug.dosages.forEach(dose => {
+                    var btn = document.createElement('button');
+                    var btnClass = 'dosage-btn px-2 py-1 bg-white text-yellow-800 rounded border border-yellow-300 text-xs hover:bg-yellow-100';
+                    if (currentDosage === dose) btnClass += ' dosage-current-selected'; 
+
+                    btn.className = btnClass;
+                    btn.textContent = dose;
+                    btn.onclick = function() { toggleCurrentMeds(drug, dose); };
+                    dosagesDiv.appendChild(btn);
+                });
+            }
+
+            function toggleCurrentMeds(drug, dose) {
+                var current = appState.currentMeds[drug.id];
+                if (current && current.dosage === dose) {
+                    delete appState.currentMeds[drug.id];
+                } else {
+                    appState.currentMeds[drug.id] = { drugObj: drug, dosage: dose };
+                }
+                window.filterCurrentDrugs();
+                selectCurrentDrug(drug);
+                renderCurrentMedsSummary();
+                // Yeni ilaç listesini güncelle (kilitleme mantığı için)
+                if(appState.focusedDrug) selectDrug(appState.focusedDrug); 
+                window.filterDrugs(); // Listeyi de yenile
+            }
+
+            function renderCurrentMedsSummary() {
+                var container = document.getElementById('current-meds-summary');
+                var tagsDiv = document.getElementById('current-meds-tags');
+                tagsDiv.innerHTML = '';
+                var keys = Object.keys(appState.currentMeds);
+                if(keys.length > 0) {
+                    container.classList.remove('hidden');
+                    keys.forEach(k => {
+                        var item = appState.currentMeds[k];
+                        var span = document.createElement('span');
+                        span.className = 'px-2 py-1 bg-yellow-200 text-yellow-900 rounded text-xs border border-yellow-300';
+                        span.textContent = `${item.drugObj.brand} (${item.dosage})`;
+                        tagsDiv.appendChild(span);
+                    });
+                } else {
+                    container.classList.add('hidden');
+                }
+            }
+
+            // 2. YENİ TEDAVİ SEÇİMİ (ANA LİSTE) - KONTRENDİKASYON KONTROLÜ DAHİL
+            window.filterDrugs = function() {
+                var category = document.getElementById('drugCategoryFilter').value;
+                var container = document.getElementById('drug-list');
+                container.innerHTML = '';
+                
+                var filtered = (category === 'all') ? drugDatabase : drugDatabase.filter(d => d.category === category);
+
+                // Kontrendikasyon Durumları
+                var asthma = document.getElementById('cont_asthma').checked;
+                var gout = document.getElementById('cont_gout').checked;
+                var avblock = document.getElementById('cont_avblock').checked;
+                var pregnancy = document.getElementById('cont_pregnancy').checked;
+                var hyperkalemia = document.getElementById('cont_hyperkalemia').checked;
+                var hypokalemia = document.getElementById('cont_hypokalemia').checked;
+
+                filtered.forEach(function(drug) {
+                    var div = document.createElement('div');
+                    var isAdded = appState.selectedDrugs[drug.id] !== undefined;
+                    var baseClass = 'drug-item p-3 rounded cursor-pointer bg-white';
+                    var isDisabled = false;
+                    var contraText = "";
+
+                    // Kontrendikasyon Mantığı (Seçilemez Hale Getir)
+                    if (asthma && drug.category === 'beta') { isDisabled = true; contraText = " (Astım)"; }
+                    if (gout && drug.category === 'diuretic') { isDisabled = true; contraText = " (Gut)"; }
+                    if (gout && drug.id.includes('hctz')) { isDisabled = true; contraText = " (Gut)"; } // Combo içindeki tiyazid
+                    if (avblock && (drug.category === 'beta' || drug.id === 'tarka')) { isDisabled = true; contraText = " (AV Blok)"; }
+                    if (pregnancy && (drug.category === 'ace' || drug.category === 'arb' || drug.category === 'combo')) { isDisabled = true; contraText = " (Gebelik)"; }
+                    if (hyperkalemia && (drug.category === 'ace' || drug.category === 'arb' || drug.category === 'mra' || drug.category === 'combo')) { isDisabled = true; contraText = " (Hiperkalemi)"; }
+                    if (hypokalemia && (drug.category === 'diuretic' || drug.id.includes('hctz') || drug.id.includes('indapamid'))) { isDisabled = true; contraText = " (Hipokalemi)"; }
+
+                    if (isDisabled) {
+                        baseClass += ' drug-disabled';
+                    }
+
+                    if (isAdded) baseClass += ' drug-added'; 
+                    if (appState.focusedDrug && appState.focusedDrug.id === drug.id) baseClass += ' drug-focused';
+
+                    div.className = baseClass;
+                    div.dataset.id = drug.id; 
+                    if (!isDisabled) {
+                        div.onclick = function() { selectDrug(drug); };
+                    }
+                    
+                    let catLabel = drug.category.toUpperCase();
+                    let statusIcon = isDisabled ? '⛔ Kontrendike' + contraText : (isAdded ? '✅ ' : '');
+
+                    div.innerHTML = `
+                        <div class="flex justify-between items-center">
+                            <span class="font-bold text-gray-800">${statusIcon}${!isDisabled ? drug.molecule : ''}</span>
+                            <span class="text-[10px] px-2 py-0.5 bg-gray-200 rounded text-gray-600">${catLabel}</span>
+                        </div>
+                        <div class="text-xs text-gray-500">${drug.brand}</div>
+                        ${isAdded ? `<div class="text-xs font-bold text-green-700 mt-1">Seçildi: ${appState.selectedDrugs[drug.id].dosage}</div>` : ''}
+                    `;
+                    container.appendChild(div);
+                });
+            };
+
+            function selectDrug(drug) {
+                appState.focusedDrug = drug;
+                window.filterDrugs();
+
+                document.getElementById('drug-detail-panel').classList.remove('hidden');
+                document.getElementById('detail-drug-name').textContent = drug.molecule;
+                document.getElementById('detail-brand').textContent = drug.brand;
+                document.getElementById('detail-bio').textContent = drug.bio;
+                document.getElementById('detail-halflife').textContent = drug.halflife;
+                document.getElementById('detail-gfr').textContent = drug.gfr;
+
+                var dosagesDiv = document.getElementById('detail-dosages');
+                dosagesDiv.innerHTML = '';
+                
+                var usedMed = appState.currentMeds[drug.id]; 
+                var currentSelection = appState.selectedDrugs[drug.id];
+                var selectedDose = currentSelection ? currentSelection.dosage : null;
+
+                drug.dosages.forEach(dose => {
+                    var btn = document.createElement('button');
+                    var btnClass = 'dosage-btn px-3 py-1 bg-white text-blue-800 rounded-full text-xs font-bold border border-blue-200 hover:bg-blue-50';
+                    var isDisabled = false;
+                    var label = dose;
+
+                    if (usedMed && usedMed.dosage === dose) {
+                        isDisabled = true;
+                        btnClass = 'dosage-disabled px-3 py-1 rounded-full text-xs font-bold border';
+                        label += ' (Kullanıyor)';
+                    } else if (selectedDose === dose) {
+                        btnClass += ' dosage-selected';
+                    }
+
+                    btn.className = btnClass;
+                    btn.textContent = label;
+                    if (!isDisabled) {
+                        btn.onclick = function() { toggleDosage(drug, dose); };
+                    }
+                    dosagesDiv.appendChild(btn);
+                });
+            }
+
+            function toggleDosage(drug, dose) {
+                var current = appState.selectedDrugs[drug.id];
+                if (current && current.dosage === dose) {
+                    delete appState.selectedDrugs[drug.id];
+                } else {
+                    appState.selectedDrugs[drug.id] = { drugObj: drug, dosage: dose };
+                }
+                window.filterDrugs();
+                selectDrug(drug);
+                window.renderCurrentSelections();
+            }
+
+            window.renderCurrentSelections = function() {
+                var container = document.getElementById('live-drug-summary');
+                var list = document.getElementById('live-drug-list');
+                list.innerHTML = '';
+                var keys = Object.keys(appState.selectedDrugs);
+                if (keys.length > 0) {
+                    container.classList.remove('hidden');
+                    keys.forEach(function(key) {
+                        var item = appState.selectedDrugs[key];
+                        var el = document.createElement('div');
+                        el.className = 'bg-white border border-teal-300 text-teal-800 px-3 py-1 rounded-full text-sm font-semibold shadow-sm flex items-center gap-2';
+                        el.innerHTML = `${item.drugObj.brand} <span class="text-xs font-normal text-gray-600">(${item.drugObj.molecule})</span> <span class="bg-teal-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">${item.dosage}</span>`;
+                        list.appendChild(el);
+                    });
+                } else {
+                    container.classList.add('hidden');
+                }
+            };
+
+            window.updateTreatmentLogic = function() {
+                var hasRisk = document.querySelectorAll('#risk-factors-section input:checked').length > 0;
+                var drugContainer = document.getElementById('drug-selection-container');
+                var drugTitle = document.getElementById('drug-selection-title');
+                var drugDesc = document.getElementById('drug-selection-desc');
+
+                if ( (appState.isHighNormal && hasRisk) || appState.isStage1 || appState.isStage2 ) {
+                    drugContainer.classList.remove('hidden');
+                    drugTitle.innerHTML = (appState.isHighNormal) ? `💊 Monoterapi Seçimi` : `💊 Kombinasyon İçin İlaç Seçimi`;
+                    drugDesc.innerHTML = (appState.isHighNormal) 
+                        ? `Artmış KB + Risk Faktörü. Monoterapi önerilir.` 
+                        : `Evre 1-2 Hipertansiyon. Kombinasyon Tedavisi önerilir.`;
+                } else {
+                    drugContainer.classList.add('hidden');
+                    appState.selectedDrugs = {};
+                    window.renderCurrentSelections();
+                }
+            };
+
+            // APP RESET
+            window.resetApp = function() {
+                appState = { sys: 0, dia: 0, type: '', patientType: 'new', isHighNormal: false, isStage1: false, isStage2: false, isEmergencyRange: false, stageString: '', selectedDrugs: {}, currentMeds: {}, focusedDrug: null, focusedCurrentDrug: null };
+                
+                document.getElementById('sysInput').value = '';
+                document.getElementById('diaInput').value = '';
+                document.getElementById('measureType').value = 'poliklinik';
+                document.getElementById('emergencyType').value = '';
+                
+                document.querySelectorAll('input[type="checkbox"]').forEach(el => el.checked = false);
+                document.querySelectorAll('.card').forEach(el => el.classList.add('hidden'));
+                
+                ['secondary-details', 'action-buttons-2', 'resistant-result', 'emergency-detail-box', 'drug-detail-panel', 'drug-selection-container', 'final-drug-display', 'final-previous-meds', 'contraindication-warning-box', 'live-drug-summary', 'current-meds-container', 'current-meds-summary', 'current-drug-detail-panel'].forEach(id => document.getElementById(id).classList.add('hidden'));
+                
+                document.getElementById('diagnosis-result').innerHTML = '';
+                document.getElementById('treatment-plan').innerHTML = '';
+                document.getElementById('screen-1').classList.remove('hidden');
+            };
+
+            // SCREEN 1 EVAL
+            window.evaluateStep1 = function() {
+                var sys = parseInt(document.getElementById('sysInput').value);
+                var dia = parseInt(document.getElementById('diaInput').value);
+                if (!sys || !dia) { alert("Değer giriniz."); return; }
+                
+                appState.sys = sys; appState.dia = dia;
+                appState.type = document.getElementById('measureType').value;
+                appState.isHighNormal = false; appState.isStage1 = false; appState.isStage2 = false;
+
+                if (sys >= 180 || dia >= 110) {
+                    appState.isEmergencyRange = true; showScreen('screen-emergency-check'); return;
+                }
+                
+                if (sys >= 160 || dia >= 100) { appState.isStage2 = true; appState.stageString = "Evre 2 HT"; }
+                else if (sys >= 140 || dia >= 90) { appState.isStage1 = true; appState.stageString = "Evre 1 HT"; }
+                else if (sys >= 130 || dia >= 80) { appState.isHighNormal = true; appState.stageString = "Artmış KB"; }
+                else appState.stageString = "Normal KB";
+
+                var resDiv = document.getElementById('diagnosis-result');
+                var actDiv = document.getElementById('action-buttons-2');
+                showScreen('screen-2');
+                
+                if (appState.type === 'poliklinik') {
+                    if(appState.isStage2 || appState.isStage1 || appState.isHighNormal) {
+                        resDiv.innerHTML = `<div class="bg-orange-100 text-orange-800 p-4 rounded font-bold">${appState.stageString}</div>`;
+                        actDiv.classList.remove('hidden');
+                    } else {
+                        resDiv.innerHTML = `<div class="bg-green-100 text-green-800 p-4 rounded font-bold">Normal</div>`;
+                        actDiv.classList.add('hidden');
+                    }
+                } else {
+                    resDiv.innerHTML = `<div class="bg-gray-100 p-4 rounded">Değerlendirildi.</div>`;
+                    actDiv.classList.remove('hidden');
+                }
+            };
+
+            window.handleEmergency = function(isYes) { showScreen(isYes ? 'screen-emergency-protocol' : 'screen-urgency-result'); };
+            window.showEmergencyDetails = function() { document.getElementById('emergency-detail-box').classList.remove('hidden'); };
+            window.goToHistoryCheck = function(isYes) { if(isYes) showScreen('screen-3'); else window.resetApp(); };
+            
+            window.handlePatientType = function(pType) {
+                appState.patientType = pType;
+                if (pType === 'new') {
+                    showScreen('screen-4');
+                    // New Patient + Stage 2 Check
+                    if (appState.isStage2 || appState.isEmergencyRange) {
+                        document.getElementById('stage2-pa-warning').classList.remove('hidden');
+                    } else {
+                        document.getElementById('stage2-pa-warning').classList.add('hidden');
+                    }
+                } else {
+                    if (appState.sys >= 140 || appState.dia >= 90) showScreen('screen-resistant');
+                    else window.proceedToTreatment();
+                }
+            };
+
+            window.setSecondaryHT = function(isYes) { if(isYes) document.getElementById('secondary-details').classList.remove('hidden'); else window.proceedToTreatment(); };
+            
+            window.evaluateResistant = function(isResistant) {
+                if (isResistant) document.getElementById('resistant-result').classList.remove('hidden');
+                else window.proceedToTreatment();
+            };
+
+            window.proceedToTreatment = function() {
+                showScreen('screen-5');
+                window.filterDrugs(); 
+                
+                var banner = document.getElementById('stage-display-banner');
+                banner.className = "mb-6 p-4 rounded text-center font-bold text-lg shadow-sm border " + (appState.isStage2 ? "bg-orange-100 text-orange-900" : (appState.isStage1 ? "bg-yellow-100 text-yellow-900" : "bg-blue-50 text-blue-900"));
+                banner.innerHTML = "HASTA DURUMU: " + appState.stageString.toUpperCase();
+
+                if (appState.isHighNormal) {
+                    document.getElementById('risk-factors-section').classList.remove('hidden');
+                } else {
+                    document.getElementById('risk-factors-section').classList.add('hidden');
+                    document.querySelectorAll('#risk-factors-section input').forEach(el => el.checked = false);
+                }
+
+                if (appState.patientType === 'old') {
+                    document.getElementById('current-meds-container').classList.remove('hidden');
+                    window.filterCurrentDrugs(); 
+                } else {
+                    document.getElementById('current-meds-container').classList.add('hidden');
+                }
+
+                window.updateTreatmentLogic();
+            };
+
+            window.calculateTreatment = function() {
+                showScreen('screen-6');
+                var finalDrugDisplay = document.getElementById('final-drug-display');
+                
+                // 1. Eski İlaçları Listele
+                var prevMedsDiv = document.getElementById('final-previous-meds');
+                var prevList = document.getElementById('final-previous-list');
+                prevList.innerHTML = '';
+                var prevKeys = Object.keys(appState.currentMeds);
+                
+                if (prevKeys.length > 0) {
+                    finalDrugDisplay.classList.remove('hidden');
+                    prevMedsDiv.classList.remove('hidden');
+                    prevKeys.forEach(k => {
+                        var item = appState.currentMeds[k];
+                        prevList.innerHTML += `<div class="bg-yellow-50 p-2 border border-yellow-200 rounded flex justify-between text-yellow-900"><span>${item.drugObj.brand}</span> <span class="font-bold">${item.dosage}</span></div>`;
+                    });
+                } else {
+                    prevMedsDiv.classList.add('hidden');
+                }
+
+                // 2. Yeni Reçete Listeleme
+                var list = document.getElementById('final-drug-list');
+                list.innerHTML = '';
+                var keys = Object.keys(appState.selectedDrugs);
+                if(keys.length > 0) {
+                    finalDrugDisplay.classList.remove('hidden');
+                    keys.forEach(k => {
+                        var item = appState.selectedDrugs[k];
+                        list.innerHTML += `<div class="bg-white p-2 border rounded flex justify-between"><span>${item.drugObj.brand}</span> <span class="font-bold text-teal-600">${item.dosage}</span></div>`;
+                    });
+                } 
+
+                if (keys.length === 0 && prevKeys.length === 0) {
+                    finalDrugDisplay.classList.add('hidden');
+                }
+
+                // Kontrendikasyon (Basitleştirilmiş)
+                var warnings = [];
+                // ... (Logic handled in visual selection, simplified here for summary if needed)
+                var warnBox = document.getElementById('contraindication-warning-box');
+                warnBox.classList.add('hidden'); // Selection is restricted, so mostly no warnings needed here
+            };
+
+        })();
+    </script>
+</body>
+</html>
